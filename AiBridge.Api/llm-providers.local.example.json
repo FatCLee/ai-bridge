@@ -1,0 +1,17 @@
+{
+  "Llm": {
+    "DefaultModel": "gpt",
+    "Models": {
+      "gpt": {
+        "Enabled": true,
+        "Model": "<your-gpt-model-id>",
+        "ApiKey": "<your-openai-api-key>"
+      },
+      "claude": {
+        "Enabled": false,
+        "Model": "<your-claude-model-id>",
+        "ApiKey": "<your-claude-api-key>"
+      }
+    }
+  }
+}

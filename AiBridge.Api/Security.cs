@@ -21,21 +21,29 @@ public sealed class CompositePiiDetector : IPiiDetector
 
 public interface IGuardModel { Task<IReadOnlyList<PiiFinding>> DetectAsync(string input, CancellationToken ct); }
 public sealed class PiiDetectorUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
-public sealed class LocalPiiEngineGuardModel(IHttpClientFactory clients) : IGuardModel
+public sealed class LocalPiiEngineGuardModel(IHttpClientFactory clients, IConfiguration configuration) : IGuardModel
 {
     public async Task<IReadOnlyList<PiiFinding>> DetectAsync(string input, CancellationToken ct)
     {
         try
         {
             var client = clients.CreateClient("PiiDetectEngine");
-            using var response = await client.PostAsJsonAsync("/analyze", new LocalPiiAnalyzeRequest(input, "en", true), ct);
+            var language = PiiText.SelectLanguage(input, configuration["PiiDetector:Language"] ?? "auto");
+            using var response = await client.PostAsJsonAsync("/analyze", new LocalPiiAnalyzeRequest(input, language, true), ct);
             response.EnsureSuccessStatusCode();
             var payload = await response.Content.ReadFromJsonAsync<LocalPiiAnalyzeResponse>(cancellationToken: ct)
                 ?? throw new PiiDetectorUnavailableException("PII Detect Engine returned an empty response.");
-            return payload.Entities
-                .Where(x => x.Start >= 0 && x.End > x.Start && x.End <= input.Length)
-                .Select(x => new PiiFinding(x.Type, x.Start, x.End - x.Start, input[x.Start..x.End], RiskFor(x.Type)))
-                .ToArray();
+            var offsets = PiiText.CodePointOffsets(input);
+            var findings = new List<PiiFinding>();
+            foreach (var entity in payload.Entities)
+            {
+                if (entity.Start < 0 || entity.End <= entity.Start || entity.End >= offsets.Length)
+                    throw new PiiDetectorUnavailableException("PII Detect Engine returned invalid entity offsets.");
+                var start = offsets[entity.Start];
+                var end = offsets[entity.End];
+                findings.Add(new(entity.Type, start, end - start, input[start..end], RiskFor(entity.Type)));
+            }
+            return findings;
         }
         catch (PiiDetectorUnavailableException) { throw; }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)

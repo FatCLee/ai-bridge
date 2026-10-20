@@ -8,4 +8,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Update="llm-providers.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="llm-providers.local.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
 </Project>

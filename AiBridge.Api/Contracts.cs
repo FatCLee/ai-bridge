@@ -1,9 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace AiBridge.Api;
 
-public sealed record ChatCompletionRequest(string Model, IReadOnlyList<ChatMessage> Messages, bool Stream = false, double? Temperature = null, int? MaxTokens = null);
+public sealed record ChatCompletionRequest(string? Model, IReadOnlyList<ChatMessage> Messages, bool Stream = false, double? Temperature = null, [property: JsonPropertyName("max_tokens")] int? MaxTokens = null);
 public sealed record ChatMessage(string Role, string Content);
 public sealed record ChatCompletionResponse(string Id, IReadOnlyList<ChatChoice> Choices, GatewayMetadata Gateway);
-public sealed record ChatChoice(ChatMessage Message, string FinishReason = "stop");
+public sealed record ChatChoice(ChatMessage Message, [property: JsonPropertyName("finish_reason")] string FinishReason = "stop");
 public sealed record GatewayMetadata(string Decision, string PolicyVersion, IReadOnlyList<string> RedactedTypes, IReadOnlyList<string> RestoredValues, bool ExternalProviderCalled);
 public sealed record ApiError(ErrorBody Error)
 {

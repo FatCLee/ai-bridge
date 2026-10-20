@@ -5,27 +5,37 @@ using Microsoft.Data.SqlClient;
 namespace AiBridge.Api;
 
 public interface IExternalLlmProvider { string Name { get; } Task<string> CompleteAsync(ChatCompletionRequest request, CancellationToken ct); }
-public sealed class MockExternalLlmProvider : IExternalLlmProvider
+public sealed class OpenAiCompatibleProvider(IHttpClientFactory clients, LlmModelOptions options, string apiKey) : IExternalLlmProvider
 {
-    public string Name => "mock-external-llm";
-    public Task<string> CompleteAsync(ChatCompletionRequest request, CancellationToken ct)
-    {
-        var tokens = System.Text.RegularExpressions.Regex.Matches(string.Join('\n', request.Messages.Select(x => x.Content)), @"\[\[AI_GW:[^\]]+\]\]")
-            .Select(x => x.Value).Distinct();
-        var suffix = tokens.Any() ? $" 已处理关联实体：{string.Join("、", tokens)}。" : string.Empty;
-        return Task.FromResult("Mock 外部业务 LLM：已收到脱敏请求，建议按既定流程进行人工复核。" + suffix);
-    }
-}
-public sealed class OpenAiCompatibleProvider(IHttpClientFactory clients, IConfiguration config) : IExternalLlmProvider
-{
-    public string Name => "openai-compatible";
+    public string Name => options.Provider;
     public async Task<string> CompleteAsync(ChatCompletionRequest request, CancellationToken ct)
     {
-        var client = clients.CreateClient(); client.BaseAddress = new Uri(config["Provider:BaseUrl"]!);
-        client.DefaultRequestHeaders.Authorization = new("Bearer", config["Provider:ApiKey"]);
-        using var response = await client.PostAsJsonAsync("/v1/chat/completions", request, ct); response.EnsureSuccessStatusCode();
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        return json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? string.Empty;
+        var client = clients.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", apiKey);
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = options.Model,
+            ["messages"] = request.Messages,
+            ["stream"] = false,
+        };
+        if (options.SendTemperature && request.Temperature.HasValue)
+            payload["temperature"] = request.Temperature.Value;
+        var maxTokens = request.MaxTokens ?? options.DefaultMaxTokens;
+        if (maxTokens.HasValue) payload[options.MaxTokensParameter] = maxTokens.Value;
+        using var response = await client.PostAsJsonAsync(options.Endpoint, payload, ct); response.EnsureSuccessStatusCode();
+        try
+        {
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            var content = json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
+            if (string.IsNullOrWhiteSpace(content))
+                throw new HttpRequestException("The provider returned no text. Check the configured model and output token limit.");
+            return content;
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
+        {
+            throw new HttpRequestException("The provider returned an invalid Chat Completions response.", ex);
+        }
     }
 }
 
@@ -69,11 +79,14 @@ public sealed class SqlAuditStore(string connectionString) : IAuditStore
     }
 }
 
-public sealed class GatewayService(IGuardModel guardModel, IPolicyEngine policy, IPiiVault vault, IExternalLlmProvider provider, IAuditStore audit)
+public sealed class GatewayService(IGuardModel guardModel, IPolicyEngine policy, IPiiVault vault, IModelRouter models, IAuditStore audit)
 {
     public async Task<GatewayResult> ProcessAsync(ChatCompletionRequest request, string caller, string purpose, CancellationToken ct)
     {
         if (request.Stream) return new(true, "Streaming is not supported in this MVP.", null);
+        var selected = models.Resolve(request.Model);
+        var provider = selected.Provider;
+        request = request with { Model = selected.Model };
         var requestId = "gwreq_" + Guid.NewGuid().ToString("N"); var timer = Stopwatch.StartNew();
         IReadOnlyList<PiiFinding>[] findingsByMessage;
         try
