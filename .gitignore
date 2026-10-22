@@ -216,3 +216,41 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# .NET / AI Bridge local build artifacts and package caches
+[Bb]in/
+[Oo]bj/
+.vs/
+.dotnet/
+.dotnet-cli/
+.nuget-packages/
+dotnet-install.ps1
+
+# Integration runs contain local service PIDs, provider output and audit exports.
+# Keep test source code and documentation; only generated run data stays local.
+/test/results/
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+
+# Local configuration and credentials; shared appsettings.json remains tracked.
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+secrets.json
+appsettings.Local.json
+appsettings.*.local.json
+llm-providers.local.json
+
+# Developer machine state and local SQL database files
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+*.mdf
+*.ldf

@@ -1,0 +1,41 @@
+{
+  "Llm": {
+    "DefaultModel": "deepseek",
+    "Models": {
+      "deepseek": {
+        "Enabled": true,
+        "DisplayName": "DeepSeek",
+        "Provider": "deepseek",
+        "Model": "deepseek-v4-flash",
+        "Endpoint": "https://api.deepseek.com/v1/chat/completions",
+        "ApiKeyConfigKey": "Provider:ApiKey",
+        "TimeoutSeconds": 120,
+        "MaxTokensParameter": "max_tokens",
+        "SendTemperature": true
+      },
+      "gpt": {
+        "Enabled": false,
+        "DisplayName": "GPT",
+        "Provider": "openai",
+        "Model": "",
+        "Endpoint": "https://api.openai.com/v1/chat/completions",
+        "ApiKeyConfigKey": "Llm:ApiKeys:OpenAI",
+        "TimeoutSeconds": 120,
+        "MaxTokensParameter": "max_completion_tokens",
+        "SendTemperature": false
+      },
+      "claude": {
+        "Enabled": false,
+        "DisplayName": "Claude",
+        "Provider": "anthropic",
+        "Model": "",
+        "Endpoint": "https://api.anthropic.com/v1/chat/completions",
+        "ApiKeyConfigKey": "Llm:ApiKeys:Claude",
+        "TimeoutSeconds": 120,
+        "MaxTokensParameter": "max_tokens",
+        "DefaultMaxTokens": 1024,
+        "SendTemperature": false
+      }
+    }
+  }
+}
